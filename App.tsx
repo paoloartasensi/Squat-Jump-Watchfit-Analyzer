@@ -1,3 +1,4 @@
+
 import React, { useState, useCallback, useMemo } from 'react';
 import { FileUpload } from './components/FileUpload';
 import { SummaryCard } from './components/SummaryCard';
@@ -89,10 +90,6 @@ const App: React.FC = () => {
       const newChartData: ChartDataPoint[] = [];
       const newMarkers: Marker[] = [];
 
-      let currentSection: 'markers' | 'metrics' | 'raw_data' | null = null;
-      let rawDataHeaderFound = false;
-      let accIsInG = false;
-
       const cleanAndParseFloat = (value: string | undefined): number => {
         if (!value) return 0;
         const cleanedValue = value.trim().replace(/(\.\d+)\..*/, '$1');
@@ -100,79 +97,128 @@ const App: React.FC = () => {
         return isNaN(num) ? 0 : num;
       };
 
-      for (const rawLine of lines) {
-        const line = rawLine.trim();
-        if (!line) continue; // Skip empty lines
+      // Function to parse timestamp to seconds with high precision
+      const parseTimestampToSeconds = (timestamp: string): number => {
+        // Expected ISO format: YYYY-MM-DDTHH:mm:ss.SSSSSS
+        const parts = timestamp.split('T');
+        if (parts.length < 2) return 0;
+        const timePart = parts[1]; // HH:mm:ss.SSSSSS
+        const [h, m, s] = timePart.split(':');
+        return parseFloat(h) * 3600 + parseFloat(m) * 60 + parseFloat(s);
+      };
 
-        if (line.startsWith('=== SQUAT JUMP TEST - MARKERS ===')) {
-            currentSection = 'markers';
-            continue;
-        } else if (line.startsWith('=== METRICHE ===')) {
-            currentSection = 'metrics';
-            continue;
-        } else if (line.startsWith('=== RAW DATA ===')) {
-            currentSection = 'raw_data';
-            rawDataHeaderFound = false;
-            continue;
+      // Check for simple CSV format (timestamp,ax,ay,az,magnitude...)
+      const simpleHeaderLineIndex = lines.findIndex(l => l.trim().startsWith('timestamp,ax,ay,az,magnitude'));
+
+      if (simpleHeaderLineIndex !== -1) {
+        // Simple CSV Parsing
+        let startTime = -1;
+        for (let i = simpleHeaderLineIndex + 1; i < lines.length; i++) {
+            const line = lines[i].trim();
+            if (!line) continue;
+            const parts = line.split(',');
+            if (parts.length >= 5) {
+                // simple format: timestamp,ax,ay,az,magnitude,pitch,roll
+                const timestampStr = parts[0];
+                const ax = parseFloat(parts[1]);
+                const ay = parseFloat(parts[2]);
+                const az = parseFloat(parts[3]);
+                const magnitude = parseFloat(parts[4]);
+
+                const preciseTime = parseTimestampToSeconds(timestampStr);
+
+                if (startTime === -1) {
+                    startTime = preciseTime;
+                }
+
+                newChartData.push({
+                    time: preciseTime - startTime,
+                    magnitude: magnitude,
+                    accX: ax,
+                    accY: ay,
+                    accZ: az,
+                });
+            }
         }
+      } else {
+        // Complex CSV Parsing (Existing Logic)
+        let currentSection: 'markers' | 'metrics' | 'raw_data' | null = null;
+        let rawDataHeaderFound = false;
+        let accIsInG = false;
 
-        if (!currentSection) continue;
+        for (const rawLine of lines) {
+            const line = rawLine.trim();
+            if (!line) continue; 
 
-        switch (currentSection) {
-            case 'markers': {
-                const parts = line.split(',');
-                // Skip header line
-                if (parts.length >= 3 && parts[0].trim().toLowerCase() !== 'marker') {
-                    const markerName = parts[0].trim();
-                    const markerIndex = parts[1].trim();
-                    const markerTime = cleanAndParseFloat(parts[2]);
-
-                    newMarkers.push({ name: markerName, time: markerTime });
-
-                    if (markerName.toLowerCase() === 'takeoff') {
-                        newSummaryData['Takeoff Index'] = markerIndex;
-                    } else if (markerName.toLowerCase() === 'landing') {
-                        newSummaryData['Landing Index'] = markerIndex;
-                    }
-                }
-                break;
+            if (line.startsWith('=== SQUAT JUMP TEST - MARKERS ===')) {
+                currentSection = 'markers';
+                continue;
+            } else if (line.startsWith('=== METRICHE ===')) {
+                currentSection = 'metrics';
+                continue;
+            } else if (line.startsWith('=== RAW DATA ===')) {
+                currentSection = 'raw_data';
+                rawDataHeaderFound = false;
+                continue;
             }
-            case 'metrics': {
-                const parts = line.split(',');
-                if (parts.length >= 2) {
-                    const key = parts[0].trim();
-                    const value = parts[1].trim();
-                    if (key && value) {
-                        newSummaryData[key] = value;
-                    }
-                }
-                break;
-            }
-            case 'raw_data': {
-                if (!rawDataHeaderFound) {
-                    if (line.toLowerCase().startsWith('index,timestamp_ms')) {
-                        rawDataHeaderFound = true;
-                        accIsInG = line.toLowerCase().includes('_g');
-                    }
-                    continue; // Skip until header is found
-                }
 
-                const values = line.split(',');
-                if (values.length >= 7) {
-                    const magnitude = cleanAndParseFloat(values[6]);
-                    const accX = cleanAndParseFloat(values[3]);
-                    const accY = cleanAndParseFloat(values[4]);
-                    const accZ = cleanAndParseFloat(values[5]);
-                    
-                    newChartData.push({
-                        time: cleanAndParseFloat(values[2]),
-                        magnitude: accIsInG ? magnitude : magnitude / 1000,
-                        accX: accIsInG ? accX : accX / 1000,
-                        accY: accIsInG ? accY : accY / 1000,
-                        accZ: accIsInG ? accZ : accZ / 1000,
-                    });
+            if (!currentSection) continue;
+
+            switch (currentSection) {
+                case 'markers': {
+                    const parts = line.split(',');
+                    if (parts.length >= 3 && parts[0].trim().toLowerCase() !== 'marker') {
+                        const markerName = parts[0].trim();
+                        const markerIndex = parts[1].trim();
+                        const markerTime = cleanAndParseFloat(parts[2]);
+
+                        newMarkers.push({ name: markerName, time: markerTime });
+
+                        if (markerName.toLowerCase() === 'takeoff') {
+                            newSummaryData['Takeoff Index'] = markerIndex;
+                        } else if (markerName.toLowerCase() === 'landing') {
+                            newSummaryData['Landing Index'] = markerIndex;
+                        }
+                    }
+                    break;
                 }
-                break;
+                case 'metrics': {
+                    const parts = line.split(',');
+                    if (parts.length >= 2) {
+                        const key = parts[0].trim();
+                        const value = parts[1].trim();
+                        if (key && value) {
+                            newSummaryData[key] = value;
+                        }
+                    }
+                    break;
+                }
+                case 'raw_data': {
+                    if (!rawDataHeaderFound) {
+                        if (line.toLowerCase().startsWith('index,timestamp_ms')) {
+                            rawDataHeaderFound = true;
+                            accIsInG = line.toLowerCase().includes('_g');
+                        }
+                        continue; 
+                    }
+
+                    const values = line.split(',');
+                    if (values.length >= 7) {
+                        const magnitude = cleanAndParseFloat(values[6]);
+                        const accX = cleanAndParseFloat(values[3]);
+                        const accY = cleanAndParseFloat(values[4]);
+                        const accZ = cleanAndParseFloat(values[5]);
+                        
+                        newChartData.push({
+                            time: cleanAndParseFloat(values[2]),
+                            magnitude: accIsInG ? magnitude : magnitude / 1000,
+                            accX: accIsInG ? accX : accX / 1000,
+                            accY: accIsInG ? accY : accY / 1000,
+                            accZ: accIsInG ? accZ : accZ / 1000,
+                        });
+                    }
+                    break;
+                }
             }
         }
       }
@@ -180,16 +226,21 @@ const App: React.FC = () => {
       setMarkers(newMarkers);
 
       if (newChartData.length === 0) {
-        throw new Error("Could not find RAW DATA in the CSV file or the format is incorrect.");
+        throw new Error("Could not parse data from the CSV file. Format may be incorrect.");
       }
       
-      // A simple check if metrics were parsed. 'Flight Time (s)' is a good indicator.
+      // Check if metrics were parsed. If not, trigger AI analysis.
       if (!newSummaryData['Flight Time (s)']) {
-        setStatusMessage("Summary not found in CSV. Analyzing raw data with AI...");
-        const generatedSummary = await generateSummaryFromRawData(newChartData);
-        // Markers from file take precedence over AI-generated indices
-        setSummaryData({ ...generatedSummary, ...newSummaryData });
-        setIsSummaryAiGenerated(true);
+        setStatusMessage("Analyzing raw data with AI to determine metrics...");
+        try {
+            const generatedSummary = await generateSummaryFromRawData(newChartData);
+            setSummaryData({ ...generatedSummary, ...newSummaryData });
+            setIsSummaryAiGenerated(true);
+        } catch (aiError) {
+            console.error("AI Generation failed", aiError);
+            setError("Could not automatically determine jump phases from the data. Please ensure the data contains a valid squat jump.");
+            setSummaryData(newSummaryData); // Set whatever we found
+        }
       } else {
         setSummaryData(newSummaryData);
       }

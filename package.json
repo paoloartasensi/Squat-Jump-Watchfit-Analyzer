@@ -1,5 +1,5 @@
 {
-  "name": "squat-jump-performance-analyzer",
+  "name": "imu-performance-analyzer",
   "private": true,
   "version": "0.0.0",
   "type": "module",

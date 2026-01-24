@@ -1,3 +1,4 @@
+
 import React from 'react';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, ReferenceLine } from 'recharts';
 import { ChartDataPoint, Marker } from '../types';
@@ -12,11 +13,11 @@ const CustomTooltip: React.FC<any> = ({ active, payload, label }) => {
   if (active && payload && payload.length) {
     return (
       <div className="p-2 bg-gray-800 border border-gray-600 rounded-md shadow-lg text-sm">
-        <p className="label text-white">{`Time : ${label.toFixed(2)}s`}</p>
-        <p className="intro text-cyan-400">{`Magnitude : ${payload[0].value.toFixed(2)} g`}</p>
-        <p className="text-red-400">{`AccX : ${payload[0].payload.accX.toFixed(2)} g`}</p>
-        <p className="text-green-400">{`AccY : ${payload[0].payload.accY.toFixed(2)} g`}</p>
-        <p className="text-blue-400">{`AccZ : ${payload[0].payload.accZ.toFixed(2)} g`}</p>
+        <p className="label text-white">{`Time : ${label.toFixed(3)}s`}</p>
+        <p className="intro text-cyan-400">{`Magnitude : ${payload.find((p: any) => p.dataKey === 'magnitude')?.value?.toFixed(3) ?? 'N/A'} g`}</p>
+        <p className="text-red-400">{`AccX : ${payload[0].payload.accX.toFixed(3)} g`}</p>
+        <p className="text-green-400">{`AccY : ${payload[0].payload.accY.toFixed(3)} g`}</p>
+        <p className="text-blue-400">{`AccZ : ${payload[0].payload.accZ.toFixed(3)} g`}</p>
       </div>
     );
   }
@@ -47,7 +48,10 @@ export const PerformanceChart: React.FC<PerformanceChartProps> = ({ data, curren
           <YAxis stroke="#9CA3AF" label={{ value: 'Acceleration (g)', angle: -90, position: 'insideLeft', fill: '#9CA3AF', dy: 40 }}/>
           <Tooltip content={<CustomTooltip />} />
           <Legend wrapperStyle={{ color: '#E5E7EB', paddingTop: '10px' }} verticalAlign="top" align="right" />
-          <Line type="monotone" dataKey="magnitude" stroke="#22D3EE" strokeWidth={2} dot={false} activeDot={{ r: 8 }} name="Resultant Acceleration" />
+          <Line type="monotone" dataKey="accX" stroke="#EF4444" strokeWidth={1} dot={false} name="Acc X" />
+          <Line type="monotone" dataKey="accY" stroke="#10B981" strokeWidth={1} dot={false} name="Acc Y" />
+          <Line type="monotone" dataKey="accZ" stroke="#3B82F6" strokeWidth={1} dot={false} name="Acc Z" />
+          <Line type="monotone" dataKey="magnitude" stroke="#22D3EE" strokeWidth={2} dot={false} activeDot={{ r: 8 }} name="Resultant" />
            <ReferenceLine x={currentTime} stroke="#A78BFA" strokeWidth={2} ifOverflow="extendDomain" label={{ value: 'Player', position: 'insideTop', fill: '#A78BFA' }}/>
            {markers && markers.map((marker, index) => (
             <ReferenceLine

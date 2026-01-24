@@ -1,5 +1,5 @@
 {
-  "name": "Squat Jump Performance Analyzer",
+  "name": "IMU Performance Analyzer",
   "description": "An advanced tool to analyze squat jump performance by synchronizing video playback with accelerometer data. It provides detailed charts, key metrics, and AI-powered feedback using the Gemini API.",
   "requestFramePermissions": []
 }
